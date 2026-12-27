@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 WBP_ID = '78A1A605FDBA4A048D7830756927DFF3'
-MOD_ID = 'bklab.wot.consumables.lab'
+MOD_ID = 'bklab.wot.consumables'
 VERSION = '0.0.1'
 OUT = 'dist/release/%s_%s.wotmod' % (MOD_ID, VERSION)
 BASE = 'https://wot-cdn.ly.run/plugin/consumables/'

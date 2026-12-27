@@ -8,7 +8,7 @@ import threading
 import time
 
 CDN = 'https://wot-cdn.ly.run/plugin/consumables/'
-PACKAGE = 'bklab.wot.consumables.lab_'
+PACKAGE = 'bklab.wot.consumables_'
 LOCK = threading.Lock()
 
 

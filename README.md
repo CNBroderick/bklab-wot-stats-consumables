@@ -107,7 +107,7 @@
 
 ## 构建与回归
 
-使用 Python 2.7 和 Node.js 22 或以上，在项目目录执行 `python -B build.py "游戏目录"`。构建会核对 18 个客户端模块与 Gameface 资源，运行 Python 和 Node.js 测试，输出 dist/release 下的 WOTMOD、WBP 和 latest.json。保留内部包名以兼容测试阶段已保存的配置。请勿同时启用两个给养管理器包。
+使用 Python 2.7 和 Node.js 22 或以上，在项目目录执行 `python -B build.py "游戏目录"`。构建会核对 18 个客户端模块与 Gameface 资源，运行 Python 和 Node.js 测试，输出 dist/release 下的 WOTMOD、WBP 和 latest.json。正式包名为 bklab.wot.consumables，保留本机配置路径以兼容之前保存的规则。请勿同时启用两个给养管理器包。
 
 在 Windows 安装 Edge 和 Node.js，运行 `npm install`，将环境变量 PYTHON27 指向 Python 2.7 可执行文件后执行 `npm run test:panel`。该测试替换了游戏的 Wulf 通信层，实际原生事件、遮挡和缩放仍需在客户端验证。
 

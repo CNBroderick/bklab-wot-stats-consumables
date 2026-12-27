@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 import sys,os,zipfile,json,marshal,types,time,tempfile,shutil
 
-pkg=zipfile.ZipFile('dist/release/bklab.wot.consumables.lab_0.0.1.wotmod')
+pkg=zipfile.ZipFile('dist/release/bklab.wot.consumables_0.0.1.wotmod')
 m=types.ModuleType('lab')
 updates=types.ModuleType('bklab_consumables_updates')
 exec marshal.loads(pkg.read('res/scripts/client/bklab_consumables_updates.pyc')[8:]) in updates.__dict__
