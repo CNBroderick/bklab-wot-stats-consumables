@@ -5,7 +5,7 @@ if ($Folder) {
 } else {
     $base = Join-Path ([Environment]::GetFolderPath('MyDocuments')) '坦克世界战绩'
     $folders = @(Get-ChildItem -LiteralPath $base -Directory | ForEach-Object {
-        $dir = Join-Path $_.FullName 'consumables\lab'
+        $dir = Join-Path $_.FullName 'consumables\logs'
         if (Test-Path -LiteralPath $dir) { Get-Item -LiteralPath $dir }
     })
 }

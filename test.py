@@ -2,7 +2,7 @@
 from __future__ import print_function
 import sys, os, json, tempfile, shutil, subprocess
 sys.path.insert(0, 'experiment')
-import mod_bklab_consumables_lab as m
+import mod_bklab_consumables as m
 
 
 class Obj(object):
@@ -41,7 +41,7 @@ def run():
     sys.modules['gui'] = Obj(__path__=[])
     sys.modules['gui.shared'] = Obj(__path__=[])
     sys.modules['gui.shared.gui_items'] = Obj(GUI_ITEM_TYPE=Obj(EQUIPMENT=2))
-    lab = m.Lab()
+    manager = m.Manager()
     class Handler(object):
         def handleAction(self, model, typeID, entityID, actionName):
             return 'forwarded:' + actionName
@@ -69,79 +69,86 @@ def run():
             self.data=json.loads(data)
     def wait():
         for i in range(100):
-            if not lab.pending: return
+            if not manager.pending: return
             time.sleep(.01)
-            lab.poll(lab.op)
+            manager.poll(manager.op)
         raise RuntimeError('config timeout')
     def submit(action,items,epoch=None):
-        model.cmd.fire(dict(action=action,slots=','.join(items),epoch=str(epoch or lab.epoch),revision=str(lab.revision)))
+        model.cmd.fire(dict(action=action,slots=','.join(items),epoch=str(epoch or manager.epoch),revision=str(manager.revision)))
         wait()
     try:
-        lab.install_root(Root)
-        lab.install_actions(Handler)
+        manager.install_root(Root)
+        manager.install_actions(Handler)
         model=Root()
         assert model.size==(6,2)
-        lab.enter()
+        manager.enter()
         wait()
-        lab.initial()
-        assert lab.slots==m.DEFAULT and lab.revision==0
+        manager.initial()
+        assert manager.slots==m.DEFAULT and manager.revision==0
         assert messages[0].count('event:ljconsumables:')==3 and 'event:ljconsumables:disable' in messages[0]
         assert click('bklab:open_dir')=='forwarded:bklab:open_dir'
         click('ljconsumables:config')
         assert model.data['show']==1
-        lab.check_panel(1)
+        manager.check_panel(1)
         assert click('ljconsumables:quick')=='forwarded:ljconsumables:quick'
         assert 'event:ljconsumables:update' in messages[0]
         checks=[]
-        original=lab.rules.check
-        lab.rules.check=checks.append
+        original=manager.rules.check
+        manager.rules.check=checks.append
         for detail in ('lifecycle','user'):
-            lab.rules.panel_open=True
-            model.cmd.fire(dict(action='close',detail=detail,epoch=str(lab.epoch)))
+            manager.rules.panel_open=True
+            model.cmd.fire(dict(action='close',detail=detail,epoch=str(manager.epoch)))
             if detail=='user':
                 tasks.pop()()
         assert checks==['closed']
-        lab.rules.check=original
+        manager.rules.check=original
         submit('save',['food']*3)
-        assert not lab.revision
+        assert not manager.revision
         a=('food','small_repair','premium_fuel')
         submit('save',a)
-        assert lab.slots==a and lab.revision==1 and model.data['status']=='saved'
+        assert manager.slots==a and manager.revision==1 and model.data['status']=='saved'
         submit('save',a)
-        assert lab.revision==1
+        assert manager.revision==1
         submit('save',m.DEFAULT)
-        assert lab.revision==2
+        assert manager.revision==2
         submit('load',())
-        assert lab.slots==m.DEFAULT
-        old=lab.epoch
+        assert manager.slots==m.DEFAULT
+        old=manager.epoch
         p.databaseID=202
-        lab.enter()
+        manager.enter()
         wait()
-        assert lab.revision==0
+        assert manager.revision==0
         submit('save',a,old)
-        assert not lab.revision
+        assert not manager.revision
         submit('save',a)
-        assert lab.revision==1 and lab.slots==a
+        assert manager.revision==1 and manager.slots==a
         assert m.config_io(101,'load',None,None)==(2,m.base_config())
         assert m.config_io(202,'load',None,None)==(1,m.base_config(a))
         folder=os.path.join(path,u'坦克世界战绩','202','consumables','lab-config')
         submit('import',())
-        assert lab.loaded and model.data['status']=='import_missing' and lab.slots==a
+        assert manager.loaded and model.data['status']=='import_missing' and manager.slots==a
         with open(os.path.join(folder,'import.json'),'wb') as f:f.write('{"invalid":true}')
         submit('import',())
-        assert lab.loaded and model.data['status']=='import_invalid' and lab.revision==1
+        assert manager.loaded and model.data['status']=='import_invalid' and manager.revision==1
         with open(os.path.join(folder,'00000002.json.tmp'),'wb') as f: f.write('x')
         assert m.config_io(202,'load',None,None)==(1,m.base_config(a))
         with open(os.path.join(folder,'00000002.json'),'wb') as f: f.write('x')
         submit('load',())
-        assert not lab.loaded and model.data['status']=='error'
-        assert m.inspect_vehicle(v)['consumables']['installed'][1] is None
-        lab.leave()
-        lab.uninstall_actions()
-        lab.uninstall_panel()
+        assert not manager.loaded and model.data['status']=='error'
+        checks=[]
+        manager.rules.check=checks.append
+        count=len(tasks)
+        manager.schedule_check('changed',manager.change-1)
+        assert len(tasks)==count
+        manager.schedule_check('changed',manager.change)
+        tasks.pop()()
+        assert checks==['changed'], checks
+        manager.leave()
+        manager.uninstall_actions()
+        manager.uninstall_panel()
         assert Root().size==(4,1)
-        lab.log.done.set()
-        lab.log.thread.join(3)
+        manager.log.done.set()
+        manager.log.thread.join(3)
         events=[]
         for root,_,files in os.walk(path):
             for name in files:
@@ -155,10 +162,10 @@ def run():
         subprocess.check_call(['node','test-panel.cjs'])
         print('OK: atomic readback, account isolation, stale command, corrupt file, diagnostics')
     finally:
-        lab.log.done.set()
-        lab.worker.jobs.put(None)
-        lab.worker.thread.join(3)
-        lab.log.thread.join(3)
+        manager.log.done.set()
+        manager.worker.jobs.put(None)
+        manager.worker.thread.join(3)
+        manager.log.thread.join(3)
         shutil.rmtree(path)
 
 run()

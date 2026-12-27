@@ -2,7 +2,7 @@
 from __future__ import print_function
 import sys,os,subprocess,json
 sys.path.insert(0,'experiment')
-import mod_bklab_consumables_lab as m
+import mod_bklab_consumables as m
 from fixtures import Obj,item,vehicle,group,catalog
 cfg=m.base_config()
 v=vehicle(1)

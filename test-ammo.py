@@ -2,7 +2,7 @@
 from __future__ import print_function
 import sys,copy,types,itertools,os,zipfile,marshal
 sys.path.insert(0,'experiment')
-import mod_bklab_consumables_lab as m
+import mod_bklab_consumables as m
 from fixtures import Obj,item,vehicle,group,catalog
 for total in range(1,201):
     for ratio in ([0,100,0],[33,33,34],[60,30,10],[1,98,1]):
@@ -84,7 +84,7 @@ def switch(inv,gid,i,cb):
     assert gid==1 and i!=meta.layoutIndex
     switches.append(i)
     activate(i)
-    lab.change+=1
+    manager.change+=1
     cb(0)
 def submit(inv,shells,cons,mode,cb):
     i=meta.layoutIndex
@@ -96,15 +96,15 @@ def submit(inv,shells,cons,mode,cb):
         bycd={x.intCD:x for x in catalog.values()}
         v.consumables.setupLayouts.setups[i]=group(*[bycd[n] for n in cons[:6:2]]).installed
     activate(i)
-    lab.change+=1
+    manager.change+=1
     cb(0)
 inventory=Obj(setAndFillLayouts=submit,changeVehicleSetupGroup=switch)
 sys.modules['BigWorld']=Obj(player=lambda:Obj(shop=Obj(waitForSync=lambda fn:fn(0,1)),inventory=inventory))
-lab=Obj(config=cfg,change=0,revision=1,epoch=1,pending=False,loaded=True,active=lambda e:True,
+manager=Obj(config=cfg,change=0,revision=1,epoch=1,pending=False,loaded=True,active=lambda e:True,
         record=lambda e,**kw:events.append(e),later=lambda d,f,*args:queue.append((d,f,args)),
         sync_state=lambda s:None,notify=lambda msg:None,delayed_check=lambda *a:None)
 def run(cause="changed"):
-    g=m.Garage(lab)
+    g=m.Garage(manager)
     g.active_view=1
     g.catalog=lambda:catalog
     if cause=='closed':
@@ -156,7 +156,7 @@ for wrong in (False,True):
         activate(0)
         cb(0,'',dict(shells=[(1,250001 if wrong else 250000,25)]))
     inventory.setAndFillLayouts=paid
-    g=m.Garage(lab)
+    g=m.Garage(manager)
     g.active_view=1
     g.run=dict(inv=1)
     g.queue_ammo(v,p)

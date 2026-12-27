@@ -2,7 +2,7 @@
 from __future__ import print_function
 import sys,os,tempfile,shutil,json
 sys.path.insert(0,'experiment')
-import mod_bklab_consumables_lab as m
+import mod_bklab_consumables as m
 
 from fixtures import Obj,group,item,catalog,vehicle
 v=vehicle(1)
@@ -68,10 +68,10 @@ cur=Obj(item=v,itemsCache=Obj(items=Obj(getVehicle=lambda inv:v)))
 sys.modules['CurrentVehicle']=Obj(g_currentVehicle=cur)
 sys.modules['items']=Obj(EQUIPMENT_TYPES=Obj(regular=0))
 sys.modules['BigWorld']=Obj(player=lambda:Obj(shop=Obj(waitForSync=lambda fn:fn(0,123)),inventory=Obj(setAndFillLayouts=lambda *a:sent.append(a))))
-lab=Obj(config=cfg,change=0,revision=1,epoch=1,pending=False,loaded=True,active=lambda e:True,
+manager=Obj(config=cfg,change=0,revision=1,epoch=1,pending=False,loaded=True,active=lambda e:True,
         record=lambda e,**kw:events.append(e),later=lambda *a:None,sync_state=lambda s:None,
         notify=messages.append,delayed_check=lambda *a:None)
-g=m.Garage(lab)
+g=m.Garage(manager)
 g.active_view=1
 g.catalog=lambda:catalog
 g.check('changed')
@@ -80,7 +80,7 @@ cfg['auto']=True
 cur.item=vehicle(2)
 g.check('changed')
 assert g.pending
-lab.change+=1
+manager.change+=1
 cur.item=v
 g.submit(g.sequence)
 assert not sent and 'equip.cancel' in events
@@ -110,7 +110,7 @@ assert not g.pending
 # Test credit quotes with fake money and no live inventory.
 cur.itemsCache.items.stats=Obj(credits=50000)
 cfg=m.base_config(['food','small_repair','auto_fire'])
-lab.config=cfg
+manager.config=cfg
 cfg['auto']=True
 food=catalog['cocacola']
 repair=catalog['smallRepairkit']
@@ -141,7 +141,7 @@ g.answer(dict(a,action='decline'))
 g.answer(a)
 assert not g.pending and not g.offer
 a=prompt(7)
-lab.change+=1
+manager.change+=1
 g.answer(a)
 assert not g.pending and not g.offer
 a=prompt(8)

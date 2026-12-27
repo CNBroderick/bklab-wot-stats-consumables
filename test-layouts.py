@@ -2,7 +2,7 @@
 from __future__ import print_function
 import sys,os,types,marshal,zipfile,itertools
 sys.path.insert(0,'experiment')
-import mod_bklab_consumables_lab as m
+import mod_bklab_consumables as m
 from fixtures import Obj,vehicle,group,item,catalog
 
 with zipfile.ZipFile(os.path.join(sys.argv[1],'res','packages','scripts.pkg')) as z:
@@ -28,7 +28,7 @@ cfg['firstOnSwitch']=True
 m.validate(cfg)
 received=m.share_task(1,'receive',m.offline_code(cfg))['incoming']
 assert received['second']==cfg['second'] and not received.get('firstOnSwitch') and not received['auto']
-lab=Obj(config=cfg,change=0,revision=1,epoch=1,pending=False,loaded=True,active=lambda e:True,
+manager=Obj(config=cfg,change=0,revision=1,epoch=1,pending=False,loaded=True,active=lambda e:True,
         record=lambda e,**kw:events.append(e),later=lambda *a:None,sync_state=lambda s:None,
         notify=lambda msg:None,delayed_check=lambda *a:None)
 v=vehicle(1)
@@ -42,7 +42,7 @@ inventory=Obj(setAndFillLayouts=lambda *a:requests.append(a),changeVehicleSetupG
 player=Obj(shop=Obj(waitForSync=lambda fn:fn(0,123)),inventory=inventory)
 sys.modules['BigWorld']=Obj(player=lambda:player)
 def garage():
-    g=m.Garage(lab)
+    g=m.Garage(manager)
     g.active_view=1
     g.catalog=lambda:catalog
     return g
@@ -113,7 +113,7 @@ cfg['firstOnSwitch']=True
 g=garage()
 g.check('changed')
 job=g.pending
-lab.change+=1
+manager.change+=1
 cur.item=vehicle(2)
 switches[-1][-1](0)
 activate(v.consumables,0)

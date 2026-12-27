@@ -10,21 +10,21 @@ import threading
 
 VERSION = '0.0.1'
 ALIAS = 0x4c4a434d
-ENTRY = 'coui://gui/gameface/_dist/production/mono/bklab_consumables_lab/entry.js'
+ENTRY = 'coui://gui/gameface/_dist/production/mono/bklab_consumables/entry.js'
 OPTIONS = (('config', u'本地给养配置'), ('disable', u'关闭切车自动调整'), ('update', u'检查插件更新'))
 KINDS = ('small_med', 'large_med', 'small_repair', 'large_repair', 'manual_fire',
          'auto_fire', 'food', 'fuel', 'premium_fuel')
 DEFAULT = ('large_med', 'large_repair', 'auto_fire')
 PREFIX = 'ljconsumables:'
-_lab = None
+_manager = None
 
 
 def note(message):
     try:
         from debug_utils import LOG_NOTE
-        LOG_NOTE('[ConsumablesLab] ' + message)
+        LOG_NOTE('[Consumables] ' + message)
     except Exception:
-        print('[ConsumablesLab] ' + message)
+        print('[Consumables] ' + message)
 
 
 def fault():
@@ -58,7 +58,7 @@ class Journal(object):
         self.done = threading.Event()
         self.run = '%s-%d-%d' % (time.strftime('%Y%m%d-%H%M%S'), os.getpid(),
                                  int(time.time() * 1000) % 1000)
-        self.thread = threading.Thread(target=self.write, name='ConsumablesLab')
+        self.thread = threading.Thread(target=self.write, name='Consumables')
         self.thread.daemon = True
         self.thread.start()
 
@@ -98,11 +98,11 @@ class Journal(object):
                     self.publish(root, owner, entries)
             except Exception:
                 if not warned:
-                    print('[ConsumablesLab] journal error ' + sys.exc_info()[0].__name__)
+                    print('[Consumables] journal error ' + sys.exc_info()[0].__name__)
                     warned = True
 
     def publish(self, root, owner, entries):
-        folder = os.path.join(root, u'坦克世界战绩', unicode(owner), u'consumables', u'lab')
+        folder = os.path.join(root, u'坦克世界战绩', unicode(owner), u'consumables', u'logs')
         if not os.path.isdir(folder):
             os.makedirs(folder)
         path = os.path.join(folder, self.run + '-%06d.jsonl' % entries[0]['seq'])
@@ -120,60 +120,6 @@ def value(v):
     if v is None or isinstance(v, (int, long, float, bool)):
         return v
     return {'type': type(v).__name__}
-
-
-def fields(obj, names):
-    result = {}
-    for name in names.split():
-        try:
-            result[name] = value(getattr(obj, name))
-        except Exception:
-            result[name] = fault()
-    return result
-
-
-def item(obj):
-    if obj is None or isinstance(obj, (int, long)):
-        return obj
-    return fields(obj, 'intCD name userName inventoryCount isInInventory isBuiltIn')
-
-
-def layout(obj):
-    try:
-        entries = obj.getItems(False) if hasattr(obj, 'getItems') else obj
-        return [item(x) for x in entries]
-    except Exception:
-        return fault()
-
-
-def equipment(obj):
-    data = fields(obj, 'layoutCapacity')
-    data['class'] = type(obj).__name__
-    data['has_getIntCDs'] = callable(getattr(obj, 'getIntCDs', None))
-    for key in ('installed', 'layout'):
-        try:
-            data[key] = layout(getattr(obj, key))
-        except Exception:
-            data[key] = fault()
-    try:
-        setups = obj.setupLayouts
-        data.update(fields(setups, 'layoutIndex capacity groupID'))
-        data['setups'] = dict((str(i), layout(s)) for i, s in setups.setups.items())
-    except Exception:
-        data['setups'] = fault()
-    return data
-
-
-def inspect_vehicle(vehicle):
-    data = fields(vehicle, 'intCD name shortUserName type level role roleLabel nationID '
-                  'isPremium isSpecial isOnlyForEpicBattles isAutoEquip isLocked '
-                  'isInBattle isRented rentalIsOver isInInventory isInPrebattle isAwaitingBattle isEvent isModeHidden isOnlyForEventBattles')
-    for name in ('consumables', 'battleBoosters'):
-        try:
-            data[name] = equipment(getattr(vehicle, name))
-        except Exception:
-            data[name] = fault()
-    return data
 
 
 def listen(bucket, obj, name, fn):
@@ -712,8 +658,8 @@ def config_io(aid, action, config, expected):
 
 
 class Garage(object):
-    def __init__(self, lab):
-        self.lab=lab
+    def __init__(self, manager):
+        self.manager=manager
         self.hooks=[]
         self.active_view=None
         self.reset()
@@ -744,9 +690,9 @@ class Garage(object):
                 result=original(view,*a,**kw)
                 if enter and garage.hooks:
                     garage.active_view=id(view)
-                    garage.lab.record('garage.random')
-                    if garage.lab.aid:
-                        garage.lab.later(1,garage.check,'login')
+                    garage.manager.record('garage.random')
+                    if garage.manager.aid:
+                        garage.manager.later(1,garage.check,'login')
                 return result
             self.hooks.append((cls,name,hooked,cls.__dict__.get(name)))
             setattr(cls,name,hooked)
@@ -783,13 +729,13 @@ class Garage(object):
                 if v.isInInventory and not v.isOnlyForEpicBattles and not v.isEvent:
                     rows.append(profile(v))
             except Exception:
-                self.lab.record('roster.skip',**fault())
+                self.manager.record('roster.skip',**fault())
         if pos+18<len(vehicles):
-            self.lab.later(.03,self.fill,gen,vehicles,pos+18,rows)
+            self.manager.later(.03,self.fill,gen,vehicles,pos+18,rows)
         else:
             self.roster=sorted(rows,key=lambda r:(-int(r['level']),r['title'] or ''))
-            self.lab.record('roster.ready',count=len(rows))
-            self.lab.sync_state('roster')
+            self.manager.record('roster.ready',count=len(rows))
+            self.manager.sync_state('roster')
 
     def preview(self, config, vid):
         from CurrentVehicle import g_currentVehicle
@@ -799,25 +745,25 @@ class Garage(object):
             v=g_currentVehicle.itemsCache.items.getItemByCD(int(vid))
         if v and v.isInInventory:
             self.selected=pack_plan(make_plan(config,v,self.catalog()))
-            self.lab.record('rule.preview',plan=self.selected)
-            self.lab.sync_state('preview')
+            self.manager.record('rule.preview',plan=self.selected)
+            self.manager.sync_state('preview')
         else:
-            self.lab.sync_state('rejected')
+            self.manager.sync_state('rejected')
 
     def check(self, cause, manual=None):
         from CurrentVehicle import g_currentVehicle
-        lab=self.lab
+        manager=self.manager
         v=g_currentVehicle.item
-        if not v or not lab.loaded or lab.pending or not lab.active(lab.epoch):
-            lab.record('rule.skip',cause=cause,loaded=lab.loaded,pending=lab.pending,vehicle_ready=bool(v))
+        if not v or not manager.loaded or manager.pending or not manager.active(manager.epoch):
+            manager.record('rule.skip',cause=cause,loaded=manager.loaded,pending=manager.pending,vehicle_ready=bool(v))
             return
         try:
-            plan=make_plan(lab.config,v,self.catalog())
+            plan=make_plan(manager.config,v,self.catalog())
         except Exception:
             self.current=None
             self.result=u'无法核对给养，请查看日志'
-            lab.record('rule.error',cause=cause,**fault())
-            lab.sync_state('plan')
+            manager.record('rule.error',cause=cause,**fault())
+            manager.sync_state('plan')
             return
         self.current=pack_plan(plan)
         changed=self.last_inv!=v.invID
@@ -828,20 +774,20 @@ class Garage(object):
         if changed or switched:
             self.result=''
         if self.run and changed and not self.pending:
-            lab.record('cycle.cancel',reason='vehicle')
+            manager.record('cycle.cancel',reason='vehicle')
             self.run=None
         if arrival and self.active_view and not self.pending and not self.run:
             self.last_layout=index
             self.last_inv=v.invID
-        lab.record('rule.plan',cause=cause,vehicle_changed=changed,layout_changed=switched,first=lab.config.get('firstOnSwitch',False),plan=self.current,auto=lab.config['auto'],revision=lab.revision)
+        manager.record('rule.plan',cause=cause,vehicle_changed=changed,layout_changed=switched,first=manager.config.get('firstOnSwitch',False),plan=self.current,auto=manager.config['auto'],revision=manager.revision)
         if manual is not None:
             if manual!=[str(v.intCD),plan.get('target_ids'),plan['before'],plan['prices'],index] or not plan['change']:
                 self.result=u'车辆或方案已变化，请重新预览'
-                lab.record('equip.skip',reason=self.result,manual=True)
-                lab.sync_state('plan')
+                manager.record('equip.skip',reason=self.result,manual=True)
+                manager.sync_state('plan')
                 return
-        elif not (lab.config['auto'] and (arrival and (changed or switched or closed) or cause in ('first_ready','cycle'))):
-            lab.sync_state('plan')
+        elif not (manager.config['auto'] and (arrival and (changed or switched or closed) or cause in ('first_ready','cycle'))):
+            manager.sync_state('plan')
             return
         if self.halted:
             self.result=u'本次车库会话已暂停装配，请检查车辆'
@@ -850,49 +796,49 @@ class Garage(object):
         elif self.run and cause!='cycle':
             self.result=u'正在核对两套配置'
         elif (manual is None and arrival and not plan['excluded'] and
-              (lab.config.get('both') or lab.config.get('ammoEnabled'))):
+              (manager.config.get('both') or manager.config.get('ammoEnabled'))):
             return self.start_cycle(v,changed or closed)
-        elif (manual is None and (changed or closed) and arrival and index==1 and lab.config.get('firstOnSwitch')
+        elif (manual is None and (changed or closed) and arrival and index==1 and manager.config.get('firstOnSwitch')
               and not plan['excluded']):
             return self.switch_layout(v,plan)
         elif not plan['change']:
             self.result=plan['reason']
             if plan['reason'] not in (u'已符合规则',u'该车辆没有给养栏位') and not plan['excluded']:
-                lab.notify(u'%s 未调整，%s' % (plan['info']['title'], self.result))
+                manager.notify(u'%s 未调整，%s' % (plan['info']['title'], self.result))
         else:
             self.sequence+=1
-            job=dict(seq=self.sequence,change=lab.change,rev=lab.revision,plan=plan,manual=manual is not None,
-                     mode=lab.config['purchase'],approved=False)
+            job=dict(seq=self.sequence,change=manager.change,rev=manager.revision,plan=plan,manual=manual is not None,
+                     mode=manager.config['purchase'],approved=False)
             if plan['cost'] and job['mode']=='ask':
                 self.offer=job
                 self.result=u'等待确认购买'
-                lab.record('purchase.prompt',seq_id=self.sequence,cost=plan['cost'],prices=plan['prices'])
-                lab.later(30,self.abort_offer,'timeout',self.sequence)
-                lab.sync_state('plan')
+                manager.record('purchase.prompt',seq_id=self.sequence,cost=plan['cost'],prices=plan['prices'])
+                manager.later(30,self.abort_offer,'timeout',self.sequence)
+                manager.sync_state('plan')
                 return
             self.queue(job)
         if self.pending is None:
-            lab.record('equip.skip',reason=self.result,manual=manual is not None)
-        lab.sync_state('plan')
+            manager.record('equip.skip',reason=self.result,manual=manual is not None)
+        manager.sync_state('plan')
 
     def start_cycle(self,v,arrival):
-        lab=self.lab
+        manager=self.manager
         idx=v.consumables.setupLayouts.layoutIndex
         if vehicle_problem(v,profile(v)) or not checked_groups(v):
-            lab.record('cycle.skip',reason='vehicle_or_draft')
+            manager.record('cycle.skip',reason='vehicle_or_draft')
             return
-        end=0 if arrival and lab.config.get('firstOnSwitch') else idx
+        end=0 if arrival and manager.config.get('firstOnSwitch') else idx
         tasks=[('equip',idx),('ammo',idx)]
         if arrival and v.consumables.setupLayouts.capacity==2:
             tasks.append(('inspect',1-idx))
         tasks.append(('restore',end))
-        self.run=dict(inv=v.invID,rev=lab.revision,expected=idx,tasks=tasks,end=end)
-        lab.record('cycle.start',vehicle=profile(v),index=idx,end=end,rev=lab.revision,arrival=arrival)
+        self.run=dict(inv=v.invID,rev=manager.revision,expected=idx,tasks=tasks,end=end)
+        manager.record('cycle.start',vehicle=profile(v),index=idx,end=end,rev=manager.revision,arrival=arrival)
         self.advance(self.run)
 
     def inspect_other(self,v,idx):
         from CurrentVehicle import g_currentVehicle
-        cfg=self.lab.config
+        cfg=self.manager.config
         info=profile(v)
         slots=resolve(layout_config(cfg,idx),info)['slots']
         row=v.consumables.setupLayouts.setups[idx].getItems(False)
@@ -905,29 +851,29 @@ class Garage(object):
             try:
                 ammo=ammo_plan(cfg,v,g_currentVehicle.itemsCache.items,idx)
             except Exception:
-                self.lab.record('ammo.inspect.error',**fault())
-        self.lab.record('cycle.inspect',index=idx,slots=slots,needs=needs,ammo=ammo)
+                self.manager.record('ammo.inspect.error',**fault())
+        self.manager.record('cycle.inspect',index=idx,slots=slots,needs=needs,ammo=ammo)
         return needs or (ammo and ammo['change'])
 
     def advance(self,run):
         from CurrentVehicle import g_currentVehicle
         if not run or self.run is not run or self.pending or self.offer:
             return
-        lab=self.lab
+        manager=self.manager
         v=g_currentVehicle.item
         try:
-            if (not v or v.invID!=run['inv'] or lab.revision!=run['rev'] or not self.active_view or
-                self.panel_open or lab.pending or not lab.loaded or self.halted or not lab.config['auto']
-                or v.consumables.setupLayouts.layoutIndex!=run['expected'] or not lab.active(lab.epoch)
+            if (not v or v.invID!=run['inv'] or manager.revision!=run['rev'] or not self.active_view or
+                self.panel_open or manager.pending or not manager.loaded or self.halted or not manager.config['auto']
+                or v.consumables.setupLayouts.layoutIndex!=run['expected'] or not manager.active(manager.epoch)
                 or vehicle_problem(v,profile(v)) or not checked_groups(v)):
                 self.run=None
-                lab.record('cycle.cancel',reason='selection_or_state',expected=run['expected'])
+                manager.record('cycle.cancel',reason='selection_or_state',expected=run['expected'])
                 if v and v.invID!=run['inv']:
-                    lab.later(.4,lab.delayed_check,lab.change,'changed')
+                    manager.later(.4,manager.delayed_check,manager.change,'changed')
                 return
             while run['tasks']:
                 action,idx=run['tasks'].pop(0)
-                lab.record('cycle.step',action=action,index=idx,current=run['expected'])
+                manager.record('cycle.step',action=action,index=idx,current=run['expected'])
                 if action=='inspect':
                     if not self.inspect_other(v,idx):
                         continue
@@ -935,7 +881,7 @@ class Garage(object):
                 if action in ('inspect','restore'):
                     if idx!=run['expected']:
                         if not v.isSetupSwitchActive(1):
-                            lab.record('cycle.skip',reason='switch_locked')
+                            manager.record('cycle.skip',reason='switch_locked')
                             self.run=None
                             return
                         run['expected']=idx
@@ -945,34 +891,34 @@ class Garage(object):
                         return
                 elif action=='equip':
                     self.check('cycle')
-                elif action=='ammo' and lab.config.get('ammoEnabled'):
+                elif action=='ammo' and manager.config.get('ammoEnabled'):
                     try:
-                        p=ammo_plan(lab.config,v,g_currentVehicle.itemsCache.items,idx)
-                        lab.record('ammo.plan',vehicle=profile(v),plan=p)
+                        p=ammo_plan(manager.config,v,g_currentVehicle.itemsCache.items,idx)
+                        manager.record('ammo.plan',vehicle=profile(v),plan=p)
                         if p['change']:
                             self.queue_ammo(v,p)
                         elif p['cost']:
-                            lab.notify(u'%s 方案 %d：%s'%(value(v.shortUserName),idx+1,p['reason']))
+                            manager.notify(u'%s 方案 %d：%s'%(value(v.shortUserName),idx+1,p['reason']))
                     except Exception:
-                        lab.record('ammo.plan.error',**fault())
+                        manager.record('ammo.plan.error',**fault())
                 if self.pending or self.offer:
                     return
             self.run=None
             self.last_layout=run['end']
-            lab.record('cycle.complete',index=run['end'],groups=checked_groups(v))
+            manager.record('cycle.complete',index=run['end'],groups=checked_groups(v))
             self.check('preview')
         except Exception:
             self.run=None
-            lab.record('cycle.error',**fault())
+            manager.record('cycle.error',**fault())
 
     def queue_ammo(self,v,p):
         import BigWorld
-        lab=self.lab
+        manager=self.manager
         self.sequence+=1
-        job=self.pending=dict(seq=self.sequence,change=lab.change,rev=lab.revision,inv=v.invID,
+        job=self.pending=dict(seq=self.sequence,change=manager.change,rev=manager.revision,inv=v.invID,
                               groups=checked_groups(v),renew=v.isAutoEquip,manual=False,plan=p,ammo=True)
         self.result=u'复核炮弹、库存和银币价格'
-        lab.sync_state('plan')
+        manager.sync_state('plan')
         def timeout():
             if self.pending is job:
                 self.finish('timeout',u'炮弹装配未确认，已暂停' if job.get('sent') else u'商店同步超时，未提交',bool(job.get('sent')))
@@ -983,13 +929,13 @@ class Garage(object):
                 from CurrentVehicle import g_currentVehicle
                 live=g_currentVehicle.item
                 if (code<0 or revision is None or not live or live.invID!=job['inv'] or not self.run or
-                    not self.active_view or self.panel_open or lab.pending or not lab.active(lab.epoch) or
-                    lab.revision!=job['rev'] or lab.change!=job['change'] or not lab.config['auto'] or
+                    not self.active_view or self.panel_open or manager.pending or not manager.active(manager.epoch) or
+                    manager.revision!=job['rev'] or manager.change!=job['change'] or not manager.config['auto'] or
                     checked_groups(live)!=job['groups'] or live.isAutoEquip!=job['renew']):
                     return self.finish('cancel',u'车辆或配置已变化，取消配弹')
-                fresh=ammo_plan(lab.config,live,g_currentVehicle.itemsCache.items,p['index'])
-                lab.record('ammo.preflight',seq_id=job['seq'],plan=fresh)
-                if fresh!=p or fresh['snapshot']['index']!=p['index'] or (fresh['cost'] and not lab.config.get('ammoBuy')):
+                fresh=ammo_plan(manager.config,live,g_currentVehicle.itemsCache.items,p['index'])
+                manager.record('ammo.preflight',seq_id=job['seq'],plan=fresh)
+                if fresh!=p or fresh['snapshot']['index']!=p['index'] or (fresh['cost'] and not manager.config.get('ammoBuy')):
                     return self.finish('cancel',u'弹药或价格变化，已取消')
                 def reply(result,err='',ext=None):
                     if self.pending is not job or 'reply' in job:
@@ -1002,23 +948,23 @@ class Garage(object):
                             price=Money.makeFromMoneyTuple(raw).toDict()
                             require(not any(x for k,x in price.items() if k!='credits'))
                             receipt.append((cd,price.get('credits',0),n))
-                        lab.record('ammo.reply',seq_id=job['seq'],code=result,receipt=receipt,quote=p['buy'])
+                        manager.record('ammo.reply',seq_id=job['seq'],code=result,receipt=receipt,quote=p['buy'])
                         job['unexpected']=sorted(receipt)!=sorted(p['buy'] if result>=0 else []) or bool((ext or {}).get('eqs'))
                     except Exception:
                         job['unexpected']=True
-                        lab.record('ammo.receipt.error',**fault())
-                    lab.later(.6,self.verify_ammo,job,0)
-                lab.record('ammo.submit',seq_id=job['seq'],payload=p['payload'],cost=p['cost'],index=p['index'])
+                        manager.record('ammo.receipt.error',**fault())
+                    manager.later(.6,self.verify_ammo,job,0)
+                manager.record('ammo.submit',seq_id=job['seq'],payload=p['payload'],cost=p['cost'],index=p['index'])
                 job['sent']=True
                 BigWorld.player().inventory.setAndFillLayouts(live.invID,list(p['payload']),None,0,reply)
             except Exception:
-                lab.record('ammo.request.error',**fault())
+                manager.record('ammo.request.error',**fault())
                 self.finish('exception',u'炮弹提交异常，请检查车辆',bool(job.get('sent')))
-        lab.later(15,timeout)
+        manager.later(15,timeout)
         try:
             BigWorld.player().shop.waitForSync(ready)
         except Exception:
-            lab.record('ammo.sync.error',**fault())
+            manager.record('ammo.sync.error',**fault())
             self.finish('cancel',u'商店未同步，已取消配弹')
 
     def verify_ammo(self,job,attempt):
@@ -1031,7 +977,7 @@ class Garage(object):
             now=ammo_snapshot(v)
             before=p['snapshot']
             groups=checked_groups(v)
-            self.lab.record('ammo.readback',seq_id=job['seq'],attempt=attempt,actual=now,groups=groups)
+            self.manager.record('ammo.readback',seq_id=job['seq'],attempt=attempt,actual=now,groups=groups)
             if (groups!=job['groups'] or job.get('unexpected') or v.isAutoEquip!=job['renew'] or
                 any(now[k]!=before[k] for k in ('auto','index','capacity','gun','group')) or
                 set(now['sets'])!=set(before['sets']) or
@@ -1043,62 +989,62 @@ class Garage(object):
                 msg=u'%s 方案 %d 炮弹已调整，1/2/3 号位 %s 发，花费 %d 银币'%(value(v.shortUserName),
                      p['index']+1,u' / '.join(str(n) for cd,n in p['target']),p['cost'])
                 self.finish('ammo_verified',msg)
-                self.lab.notify(msg)
+                self.manager.notify(msg)
                 return
             if attempt<3:
-                return self.lab.later(.7,self.verify_ammo,job,attempt+1)
+                return self.manager.later(.7,self.verify_ammo,job,attempt+1)
         except Exception:
-            self.lab.record('ammo.readback.error',**fault())
+            self.manager.record('ammo.readback.error',**fault())
         self.finish('unconfirmed',u'未确认配弹结果，已暂停，请检查车辆',True)
 
     def switch_layout(self,v,plan,target=0):
         import BigWorld
-        lab=self.lab
+        manager=self.manager
         job=None
         try:
             groups=checked_groups(v)
             if (not groups or vehicle_problem(v,plan['info']) or groups[0][0]==target or target not in groups[0][3]
                 or not v.isSetupSwitchActive(v.consumables.setupLayouts.groupID)):
-                lab.record('layout.skip',vehicle=plan['info'],groups=groups)
+                manager.record('layout.skip',vehicle=plan['info'],groups=groups)
                 self.result=u'无法安全切换给养与炮弹方案，已跳过'
-                lab.sync_state('plan')
+                manager.sync_state('plan')
                 return
             self.sequence+=1
             shells=ammo_snapshot(v) if hasattr(v,'shells') else None
             if shells and (shells['group']!=1 or shells['index']!=groups[0][0] or target not in shells['sets']):
-                lab.record('layout.skip',reason='shells_not_ready',ammo=shells)
+                manager.record('layout.skip',reason='shells_not_ready',ammo=shells)
                 return
-            job=self.pending=dict(seq=self.sequence,change=lab.change,rev=lab.revision,inv=v.invID,
+            job=self.pending=dict(seq=self.sequence,change=manager.change,rev=manager.revision,inv=v.invID,
                                   shells=shells,groups=groups,renew=v.isAutoEquip,manual=False,plan=plan,switch=True,target=target)
             self.result=u'正在切换给养与炮弹方案 %d'%(target+1)
             def reply(code,*args):
                 if self.pending is job and 'reply' not in job:
                     job['reply']=code
-                    lab.record('layout.reply',seq_id=job['seq'],code=value(code))
-                    lab.later(.5,self.verify_switch,job,0)
-            lab.record('layout.submit',seq_id=self.sequence,vehicle=plan['info'],groups=groups,groupID=1,target=target,ammo=shells)
-            lab.later(10,self.verify_switch,job,4)
+                    manager.record('layout.reply',seq_id=job['seq'],code=value(code))
+                    manager.later(.5,self.verify_switch,job,0)
+            manager.record('layout.submit',seq_id=self.sequence,vehicle=plan['info'],groups=groups,groupID=1,target=target,ammo=shells)
+            manager.later(10,self.verify_switch,job,4)
             BigWorld.player().inventory.changeVehicleSetupGroup(v.invID,v.consumables.setupLayouts.groupID,target,reply)
         except Exception:
-            lab.record('layout.error',**fault())
+            manager.record('layout.error',**fault())
             if job is not None:
                 return self.finish('exception',u'方案切换结果未知，已暂停自动调整',True)
             self.result=u'无法核实方案，未切换'
-        lab.sync_state('plan')
+        manager.sync_state('plan')
 
     def verify_switch(self,job,attempt):
         if self.pending is not job:
             return
         from CurrentVehicle import g_currentVehicle
-        lab=self.lab
+        manager=self.manager
         try:
             v=g_currentVehicle.itemsCache.items.getVehicle(job['inv'])
             cons,boosters=job['groups']
             now=setup_snapshot(v.consumables)
             actual=setup_snapshot(v.battleBoosters)
             shells=ammo_snapshot(v) if job['shells'] else None
-            lab.record('layout.readback',ammo=shells,seq_id=job['seq'],attempt=attempt,actual=now,directives=actual,
-                       reply=job.get('reply'),renew=v.isAutoEquip,revision=lab.revision)
+            manager.record('layout.readback',ammo=shells,seq_id=job['seq'],attempt=attempt,actual=now,directives=actual,
+                       reply=job.get('reply'),renew=v.isAutoEquip,revision=manager.revision)
             if shells and any(shells[k]!=job['shells'][k] for k in ('sets','auto','group','gun','capacity')):
                 return self.finish('mismatch',u'切换后炮弹方案发生变化，已暂停，请核对车辆',True)
             if actual!=boosters or v.isAutoEquip!=job['renew'] or now[3]!=cons[3]:
@@ -1112,7 +1058,7 @@ class Garage(object):
                     self.finish('switched',u'已切换给养与炮弹方案 %d'%(job['target']+1))
                     return
                 resume=(current and current.invID==job['inv'] and current.invID==self.last_inv
-                        and lab.revision==job['rev'] and current.consumables.setupLayouts.layoutIndex==0)
+                        and manager.revision==job['rev'] and current.consumables.setupLayouts.layoutIndex==0)
                 if current and current.invID==job['inv']:
                     self.last_layout=0
                 self.finish('switched',u'已切换至第一套给养与炮弹')
@@ -1120,9 +1066,9 @@ class Garage(object):
                     self.check('first_ready')
                 return
             if attempt<4:
-                return lab.later(.6,self.verify_switch,job,attempt+1)
+                return manager.later(.6,self.verify_switch,job,attempt+1)
         except Exception:
-            lab.record('layout.readback.error',**fault())
+            manager.record('layout.readback.error',**fault())
         self.finish('unconfirmed',u'未确认切换结果，已暂停装配，请检查车辆',True)
 
     def offer_data(self):
@@ -1135,58 +1081,58 @@ class Garage(object):
     def abort_offer(self,reason,seq=None):
         if not self.offer or (seq is not None and self.offer['seq']!=seq):
             return
-        self.lab.record('purchase.cancel',seq_id=self.offer['seq'],reason=reason)
+        self.manager.record('purchase.cancel',seq_id=self.offer['seq'],reason=reason)
         self.offer=None
         if self.run:
-            self.lab.later(.4,self.advance,self.run)
+            self.manager.later(.4,self.advance,self.run)
         self.result=u'未购买，已取消本次装配'
-        self.lab.sync_state('equip')
+        self.manager.sync_state('equip')
 
     def answer(self,data):
         job=self.offer
         if not job or int(data.get('seq',-1))!=job['seq']:
             return
         if (data.get('action')!='approve' or data.get('cost')!=str(job['plan']['cost'])
-            or job['rev']!=self.lab.revision or job['change']!=self.lab.change):
+            or job['rev']!=self.manager.revision or job['change']!=self.manager.change):
             return self.abort_offer('declined')
         self.offer=None
         job['approved']=True
-        self.lab.record('purchase.approved',seq_id=job['seq'],cost=job['plan']['cost'])
+        self.manager.record('purchase.approved',seq_id=job['seq'],cost=job['plan']['cost'])
         self.queue(job)
-        self.lab.sync_state('plan')
+        self.manager.sync_state('plan')
 
     def queue(self,job):
-        job['names']=source_names(layout_config(self.lab.config,job['plan']['index']),job['plan'],self.roster)
+        job['names']=source_names(layout_config(self.manager.config,job['plan']['index']),job['plan'],self.roster)
         self.pending=job
         self.result=u'正在复核车辆、库存和价格'
-        self.lab.record('equip.queued',seq_id=job['seq'],manual=job['manual'],revision=job['rev'],cost=job['plan']['cost'])
-        self.lab.later(.35,self.submit,job['seq'])
+        self.manager.record('equip.queued',seq_id=job['seq'],manual=job['manual'],revision=job['rev'],cost=job['plan']['cost'])
+        self.manager.later(.35,self.submit,job['seq'])
 
     def finish(self, status, msg, halt=False):
         job=self.pending
         self.pending=None
         self.halted=halt
         self.result=msg
-        self.lab.record('equip.'+status,seq_id=job['seq'],halted=halt,result=msg)
-        self.lab.sync_state('equip')
+        self.manager.record('equip.'+status,seq_id=job['seq'],halted=halt,result=msg)
+        self.manager.sync_state('equip')
         if self.run:
             if halt or (job.get('switch') and status!='switched'):
-                self.lab.record('cycle.stop',reason=status)
+                self.manager.record('cycle.stop',reason=status)
                 self.run=None
             else:
-                self.lab.later(.45,self.advance,self.run)
-        if not halt and self.last_inv is not None and job['change']!=self.lab.change:
-            self.lab.later(.5,self.lab.delayed_check,self.lab.change,'changed')
+                self.manager.later(.45,self.advance,self.run)
+        if not halt and self.last_inv is not None and job['change']!=self.manager.change:
+            self.manager.later(.5,self.manager.delayed_check,self.manager.change,'changed')
         if status=='verified':
-            self.lab.record('notice.adjusted',seq_id=job['seq'],sources=job['plan']['sources'],
+            self.manager.record('notice.adjusted',seq_id=job['seq'],sources=job['plan']['sources'],
                             estimated=job['plan']['cost'],paid=job.get('paid'))
             try:
-                self.lab.notify(success_notice(job))
+                self.manager.notify(success_notice(job))
             except Exception:
-                self.lab.record('notice.format.error',**fault())
-                self.lab.notify(msg)
+                self.manager.record('notice.format.error',**fault())
+                self.manager.notify(msg)
         elif halt or status in ('rejected','cancel') or job['manual']:
-            self.lab.notify(msg)
+            self.manager.notify(msg)
 
     def submit(self,seq):
         import BigWorld
@@ -1204,44 +1150,44 @@ class Garage(object):
             if self.pending is job and not job.get('sent'):
                 self.finish('cancel',u'商店同步超时，取消装配')
         try:
-            self.lab.later(8,timeout)
+            self.manager.later(8,timeout)
             BigWorld.player().shop.waitForSync(ready)
         except Exception:
-            self.lab.record('equip.sync.error',**fault())
+            self.manager.record('equip.sync.error',**fault())
             if self.pending is job:
                 self.finish('cancel',u'无法同步商店，取消装配')
 
     def commit(self, seq):
         from CurrentVehicle import g_currentVehicle
         import BigWorld
-        lab=self.lab
+        manager=self.manager
         job=self.pending
         if not job or job['seq']!=seq:
             return
         sent=False
         try:
             v=g_currentVehicle.item
-            if (not self.active_view or not lab.active(lab.epoch) or not v or not lab.loaded or lab.pending or
-                job['rev']!=lab.revision or job['change']!=lab.change or
-                (not job['manual'] and (not lab.config['auto'] or self.panel_open))):
+            if (not self.active_view or not manager.active(manager.epoch) or not v or not manager.loaded or manager.pending or
+                job['rev']!=manager.revision or job['change']!=manager.change or
+                (not job['manual'] and (not manager.config['auto'] or self.panel_open))):
                 return self.finish('cancel',u'已取消过期操作')
-            new=make_plan(lab.config,v,self.catalog())
+            new=make_plan(manager.config,v,self.catalog())
             old=job['plan']
-            lab.record('directive.preflight',seq_id=seq,expected=old['fingerprint'],live=checked_groups(v),
-                       reason=new['reason'],target=new.get('target_ids'),revision=lab.revision)
+            manager.record('directive.preflight',seq_id=seq,expected=old['fingerprint'],live=checked_groups(v),
+                       reason=new['reason'],target=new.get('target_ids'),revision=manager.revision)
             if (not new['change'] or new['fingerprint']!=old['fingerprint'] or new['payload']!=old['payload']
-                or new['prices']!=old['prices'] or job['mode']!=lab.config['purchase']):
+                or new['prices']!=old['prices'] or job['mode']!=manager.config['purchase']):
                 return self.finish('cancel',u'车辆、配置、库存或价格已变化，已取消')
             if new['cost'] and not (job['mode']=='auto' or (job['mode']=='ask' and job['approved'])):
                 return self.finish('cancel',u'未授权购买，已取消')
             from items import EQUIPMENT_TYPES
             inventory=BigWorld.player().inventory
-            epoch=lab.epoch
+            epoch=manager.epoch
             def result(code,err='',ext=None):
-                if lab.epoch!=epoch or self.pending is not job or 'reply' in job:
+                if manager.epoch!=epoch or self.pending is not job or 'reply' in job:
                     return
                 job['reply']=code
-                lab.record('equip.reply',seq_id=seq,code=value(code))
+                manager.record('equip.reply',seq_id=seq,code=value(code))
                 try:
                     bought=[]
                     for cd,raw,count in (ext or {}).get('eqs',[]):
@@ -1250,21 +1196,21 @@ class Garage(object):
                         bought.append([cd,price,count])
                     if bought or (not new['cost'] and code>=0):
                         job['paid']=sum(p.get('credits',0)*n for _,p,n in bought)
-                    lab.record('purchase.receipt',seq_id=seq,bought=bought,estimated=new['cost'])
+                    manager.record('purchase.receipt',seq_id=seq,bought=bought,estimated=new['cost'])
                     if bought and (sorted([[cd,p.get('credits',0)*n] for cd,p,n in bought])!=sorted(new['prices'])
                         or any(a for _,p,_ in bought for k,a in p.items() if k!='credits')):
                         job['unexpected']=True
                 except Exception:
-                    lab.record('purchase.receipt.error',**fault())
+                    manager.record('purchase.receipt.error',**fault())
                     job['unexpected']=True
-                lab.later(.6,self.verify,seq,0)
-            lab.record('equip.submit',seq_id=seq,manual=job['manual'],payload=new['payload'],index=new['index'],directive_tail=new['payload'][len(new['target_ids'])*2:],
+                manager.later(.6,self.verify,seq,0)
+            manager.record('equip.submit',seq_id=seq,manual=job['manual'],payload=new['payload'],index=new['index'],directive_tail=new['payload'][len(new['target_ids'])*2:],
                        cost=new['cost'],mode=job['mode'],approved=job['approved'])
-            lab.later(10,self.verify,seq,3)
+            manager.later(10,self.verify,seq,3)
             job['sent']=sent=True
             inventory.setAndFillLayouts(v.invID,None,list(new['payload']),EQUIPMENT_TYPES.regular,result)
         except Exception:
-            lab.record('equip.error',**fault())
+            manager.record('equip.error',**fault())
             self.finish('exception',u'装配异常，已暂停自动调整' if sent else u'校验失败，未提交',sent)
 
     def verify(self,seq,attempt):
@@ -1279,13 +1225,13 @@ class Garage(object):
             now=setup_snapshot(v.consumables)
             alt=lambda data:dict((i,x) for i,x in data[3].items() if i!=data[0])
             directives=setup_snapshot(v.battleBoosters)
-            self.lab.record('directive.readback',seq_id=seq,attempt=attempt,expected=boosters,actual=directives,
+            self.manager.record('directive.readback',seq_id=seq,attempt=attempt,expected=boosters,actual=directives,
                             layouts=now,original=cons,renew=v.isAutoEquip,reply=job.get('reply'))
             if directives!=boosters:
                 return self.finish('directive_mismatch',u'战斗指令与提交前不同，已暂停装配，请核对两套配置',True)
             stable=(str(v.intCD)==plan['info']['vehicle'] and now[0]==cons[0] and
                     alt(now)==alt(cons) and setup_snapshot(v.battleBoosters)==boosters and v.isAutoEquip==renew)
-            self.lab.record('equip.readback',seq_id=seq,attempt=attempt,actual=now[1],stable=stable)
+            self.manager.record('equip.readback',seq_id=seq,attempt=attempt,actual=now[1],stable=stable)
             if job.get('unexpected'):
                 return self.finish('unexpected',u'购买回执与预计不一致，已暂停，请检查账单和车辆',True)
             if stable and job.get('reply',0)<0 and now==cons:
@@ -1293,14 +1239,14 @@ class Garage(object):
             if stable and job.get('reply',-1)>=0 and now[1]==plan['target_ids'] and now[2]==now[1] and now[3].get(now[0])==now[1]:
                 if plan.get('distinct') and not job.get('confirmedOnce'):
                     job['confirmedOnce']=True
-                    return self.lab.later(.8,self.verify,seq,attempt+1)
+                    return self.manager.later(.8,self.verify,seq,attempt+1)
                 if g_currentVehicle.item and g_currentVehicle.item.invID==inv:
-                    self.current=pack_plan(make_plan(self.lab.config,v,self.catalog()))
+                    self.current=pack_plan(make_plan(self.manager.config,v,self.catalog()))
                 return self.finish('verified',u'%s 给养已调整并回读' % plan['info']['title'])
             if stable and attempt<3:
-                return self.lab.later(1,self.verify,seq,attempt+1)
+                return self.manager.later(1,self.verify,seq,attempt+1)
         except Exception:
-            self.lab.record('equip.readback.error',**fault())
+            self.manager.record('equip.readback.error',**fault())
         self.finish('unconfirmed',u'未确认装配结果，本次车库会话已暂停自动调整，请检查车辆',True)
 
 
@@ -1389,12 +1335,12 @@ class ConfigWorker(object):
             self.results.put((aid, epoch, op, action, details))
 
 
-class Lab(object):
+class Manager(object):
     def __init__(self):
         self.log = Journal()
         self.aid = None
         self.life, self.garage = [], []
-        self.epoch = self.change = self.scan = 0
+        self.epoch = self.change = 0
         self.last_key = 0
         self.hook = None
         self.panel_hook = None
@@ -1414,7 +1360,6 @@ class Lab(object):
         self.update_busy = False
         self.release_version = None
         self.close_token = 0
-        self.prev = None
 
     def record(self, event, **kw):
         if self.aid:
@@ -1466,15 +1411,15 @@ class Lab(object):
         for name in ('onAccountBecomeNonPlayer', 'onAvatarBecomePlayer', 'onDisconnected'):
             self.bind(self.life, g_playerEvents, name, self.leave)
         self.bind(self.life, g_playerEvents, 'onAccountShowGUI', self.enter)
-        note('v%s ready; inventory rules; LCtrl+LAlt+7/8/9' % VERSION)
+        note('v%s ready; inventory rules; LCtrl+LAlt+7' % VERSION)
 
     def install_root(self, cls):
         # Reserve the extra field and command before Wulf publishes the model.
         original, setup = cls.__init__, cls._initialize
         initializing = set()
-        lab = self
+        manager = self
         def initialize(model, properties=4, commands=1):
-            if not lab.root_hook or (properties, commands) != (4, 1):
+            if not manager.root_hook or (properties, commands) != (4, 1):
                 return original(model, properties, commands)
             initializing.add(id(model))
             try:
@@ -1483,20 +1428,20 @@ class Lab(object):
                 initializing.discard(id(model))
         def configure(model):
             setup(model)
-            if not lab.root_hook or id(model) not in initializing:
+            if not manager.root_hook or id(model) not in initializing:
                 return
             try:
                 model._addStringProperty('ljConfig', '')
                 model._addStringProperty('ljVehicles', '[]')
                 cmd = model._addCommand('onLJConfig')
-                cmd += lab.config_event
-                lab.root_command = cmd
-                lab.root_model = model
-                lab.connected = False
-                lab.record('panel.root_ready')
+                cmd += manager.config_event
+                manager.root_command = cmd
+                manager.root_model = model
+                manager.connected = False
+                manager.record('panel.root_ready')
                 note('local model ready')
             except Exception:
-                lab.record('panel.root.error', **fault())
+                manager.record('panel.root.error', **fault())
                 note('local model unavailable ' + sys.exc_info()[0].__name__)
         cls.__init__, cls._initialize = initialize, configure
         self.root_hook = cls, original, initialize, setup, configure
@@ -1762,11 +1707,11 @@ class Lab(object):
 
     def install_panel(self, cls, model_type):
         previous = cls._updatePlugins
-        lab = self
+        manager = self
 
         def update(presenter, *args, **kwargs):
             result = previous(presenter, *args, **kwargs)
-            if lab.panel_hook:
+            if manager.panel_hook:
                 try:
                     with presenter.viewModel.transaction() as vm:
                         plugins = vm.getPlugins()
@@ -1774,13 +1719,13 @@ class Lab(object):
                             model = model_type()
                             model.setUrl(ENTRY)
                             plugins.set(ALIAS, model)
-                            lab.record('panel.registered')
+                            manager.record('panel.registered')
                             note('panel registered')
-                    if lab.aid and lab.root_model is not None:
-                        lab.later(.05, lab.sync_state, 'attached')
-                        lab.later(5, lab.check_panel)
+                    if manager.aid and manager.root_model is not None:
+                        manager.later(.05, manager.sync_state, 'attached')
+                        manager.later(5, manager.check_panel)
                 except Exception:
-                    lab.record('panel.error', **fault())
+                    manager.record('panel.error', **fault())
                     note('panel error ' + sys.exc_info()[0].__name__)
             return result
         cls._updatePlugins = update
@@ -1843,8 +1788,7 @@ class Lab(object):
         if self.aid:
             self.record('garage.leave', pending=self.pending)
         self.epoch += 1
-        self.scan += 1
-        self.aid = self.prev = None
+        self.aid = None
         self.pending = self.loaded = False
         self.revision = self.show = 0
         self.open_seen = 0
@@ -1881,7 +1825,7 @@ class Lab(object):
             self.request_config('load')
             self.later(1.5, self.initial)
             self.later(2,self.watch_layout,epoch)
-            self.later(4, self.snapshot, 'settled')
+            self.later(4, self.schedule_check, 'settled')
             self.later(12, self.check_update)
         except Exception:
             note('garage attach error ' + sys.exc_info()[0].__name__)
@@ -1903,7 +1847,6 @@ class Lab(object):
         self.later(1,self.watch_layout,epoch)
 
     def initial(self):
-        import BigWorld
         try:
             from gui import InputHandler
             self.bind(self.garage, InputHandler.g_instance, 'onKeyDown', self.key)
@@ -1915,10 +1858,7 @@ class Lab(object):
                                (PREFIX, key, label) for key, label in OPTIONS)
         self.notify(u'v%s\n切车自动调整%s\n\n%s' % (VERSION, (u'已开启' if self.config['auto'] else u'已关闭') if self.loaded else u'加载中', menu))
         self.record('notice.menu', buttons=bool(self.hook), root_bound=self.root_command is not None)
-        inv = getattr(BigWorld.player(), 'inventory', None)
-        self.record('capabilities', **dict((k, callable(getattr(inv, k, None)))
-                    for k in ('equipEquipments', 'setAndFillLayouts')))
-        self.snapshot('initial')
+        self.schedule_check('initial')
 
     def changing(self, *args, **kw):
         self.change += 1
@@ -1930,35 +1870,17 @@ class Lab(object):
         self.rules.abort_offer('vehicle')
         self.record('vehicle.changed', change=self.change)
         try:
-            self.later(.3, self.snapshot, 'changed', self.change)
+            self.later(.3, self.schedule_check, 'changed', self.change)
         except Exception:
             self.record('schedule.error', **fault())
 
-    def snapshot(self, reason, change=None):
+    def schedule_check(self, reason, change=None):
         if change is not None and change != self.change:
-            self.record('snapshot.superseded', change=change)
+            self.record('check.superseded', change=change)
             return
         from CurrentVehicle import g_currentVehicle
-        start = time.clock()
-        vehicle = g_currentVehicle.item
-        if vehicle is None:
-            self.record('snapshot.empty', reason=reason)
-            if reason == 'manual':
-                self.notify(u'当前车辆尚未就绪，请稍后再试。')
-            return
-        data = inspect_vehicle(vehicle)
-        try:
-            data['ammo']=ammo_snapshot(vehicle)
-            data['shell_types']=[(x.intCD,value(x.type),x.descriptor.isGold) for x in vehicle.shells.installed.getItems()]
-        except Exception:
-            data['ammo_error']=fault()
-        diff = sorted(k for k in data if not self.prev or data[k] != self.prev.get(k))
-        self.prev = data
-        self.later(.2, self.delayed_check, self.change, reason)
-        self.record('snapshot', reason=reason, change=self.change, vehicle=data,
-                    changed=diff, ms=round(1000 * (time.clock() - start), 3))
-        if reason == 'manual':
-            self.notify(u'已采集当前车辆的给养信息。')
+        if g_currentVehicle.item is not None:
+            self.later(.2, self.delayed_check, self.change, reason)
 
     def delayed_check(self, change, reason):
         if change==self.change:
@@ -1967,14 +1889,13 @@ class Lab(object):
     def key(self, event):
         try:
             import BigWorld, Keys
-            if event.key not in (Keys.KEY_7, Keys.KEY_8, Keys.KEY_9):
+            if event.key != Keys.KEY_7:
                 return
             if not (BigWorld.isKeyDown(Keys.KEY_LCONTROL) and BigWorld.isKeyDown(Keys.KEY_LALT)
                     and self.active(self.epoch) and time.time() - self.last_key > 1):
                 return
             self.last_key = time.time()
-            self.run_option({Keys.KEY_7:'config', Keys.KEY_8:'vehicle',
-                             Keys.KEY_9:'catalog'}[event.key], 'keyboard')
+            self.run_option('config', 'keyboard')
         except Exception:
             self.record('key.error', **fault())
 
@@ -1998,59 +1919,33 @@ class Lab(object):
                     self.request_config('save',dict(self.config,auto=False))
             elif option == 'update':
                 self.check_update(True)
-            elif option == 'vehicle':
-                self.snapshot('manual')
-            elif option == 'catalog':
-                self.catalog()
         except Exception:
             self.record('option.error', option=option, **fault())
             self.notify(u'操作失败，详情请查看插件日志。')
 
-    def catalog(self):
-        from CurrentVehicle import g_currentVehicle
-        from gui.shared.gui_items import GUI_ITEM_TYPE
-        self.scan += 1
-        self.record('catalog.request', scan=self.scan)
-        start = time.clock()
-        found = g_currentVehicle.itemsCache.items.getItems(GUI_ITEM_TYPE.EQUIPMENT)
-        items = list(found.values())
-        self.record('catalog.begin', scan=self.scan, count=len(items), ms=round(1000*(time.clock()-start), 3))
-        self.batch(self.scan, items, 0)
-
-    def batch(self, scan, items, pos):
-        if scan != self.scan:
-            return
-        self.record('catalog.items', scan=scan, offset=pos,
-                    items=[item(obj) for obj in items[pos:pos+10]])
-        if pos + 10 < len(items):
-            self.later(.05, self.batch, scan, items, pos+10)
-        else:
-            self.record('catalog.end', scan=scan, count=len(items))
-            self.notify(u'已读取库存目录，共 %d 项。' % len(items))
-
 
 def init():
-    global _lab
-    if _lab is None:
+    global _manager
+    if _manager is None:
         try:
-            _lab = Lab()
-            _lab.start()
+            _manager = Manager()
+            _manager.start()
         except Exception:
             note('init error ' + sys.exc_info()[0].__name__)
             fini()
 
 
 def fini():
-    global _lab
-    if _lab is not None:
-        _lab.rules.uninstall()
-        _lab.uninstall_panel()
-        _lab.uninstall_actions()
-        _lab.leave()
-        clear(_lab.life)
-        _lab.worker.jobs.put_nowait(None)
-        _lab.log.done.set()
-        _lab = None
+    global _manager
+    if _manager is not None:
+        _manager.rules.uninstall()
+        _manager.uninstall_panel()
+        _manager.uninstall_actions()
+        _manager.leave()
+        clear(_manager.life)
+        _manager.worker.jobs.put_nowait(None)
+        _manager.log.done.set()
+        _manager = None
 
 
 

@@ -191,6 +191,6 @@ process.chdir(__dirname);
     console.log('PASS local vehicle switch -> quote -> reject/approve with mock inventory');
     console.log('PASS space propagation, level/nation/role filters, reset, selection retention');
     console.log('PASS missing import -> gold rule save and preview, preserved auto config');
-    console.log('PASS offline packaged JS and Python 2.7: save, close, fresh Lab, restore, reload, rule editing, multiselect, search, auto preference');
+    console.log('PASS offline packaged JS and Python 2.7: save, close, fresh manager, restore, reload, rule editing, multiselect, search, auto preference');
  } finally {worker.stdin.end(); await b.close();}
 })().catch(e=>{console.error(e.message.slice(0,500));process.exitCode=1})

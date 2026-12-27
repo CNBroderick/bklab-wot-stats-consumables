@@ -51,7 +51,7 @@ for pkg in glob.glob(os.path.join(game,'res','packages','gui*.pkg')):
             break
 else:
     raise RuntimeError('missing hangar bundle')
-name = 'mod_bklab_consumables_lab'
+name = 'mod_bklab_consumables'
 source = open('experiment/'+name+'.py','rb').read()
 code = compile(source, name+'.py','exec')
 assert not {'_doCmdIntArr','buy','request','navigate','showBrowserOverlayView','webbrowser'} & symbols(code)
@@ -68,7 +68,6 @@ subprocess.check_call([sys.executable, '-B', 'test-updates.py',game])
 sys.path.insert(0,'experiment')
 import bklab_consumables_updates as release
 assert release.version_key(mod.VERSION)
-assert mod.VERSION in open('experiment/local.js','rb').read()
 assert mod.VERSION=='0.0.1', 'Version pinned until explicitly changed'
 if not os.path.isdir('dist/release'):
     os.makedirs('dist/release')
@@ -78,8 +77,16 @@ target = 'dist/release/'+uid+'_'+mod.VERSION+'.wotmod'
 key = 'res/scripts/client/gui/mods/'+name+'.pyc'
 entry = 'res/' + mod.ENTRY.split('://')[1]
 local = entry.replace('entry.js','local.js')
-for f in ['experiment/entry.js','experiment/local.js']:
-    js = open(f,'rb').read()
+def minified(filename):
+    source = open('experiment/'+filename,'rb').read()
+    assert not any(k in source for k in ('https:', 'http:', 'fetch(', 'XMLHttpRequest','WebSocket'))
+    js = subprocess.check_output(['node','minify.cjs',filename])
+    assert 0 < len(js) < len(source)
+    return js
+scripts = dict((f,minified(f)) for f in ('entry.js','local.js'))
+assert mod.VERSION in scripts['local.js']
+assert './local.js' in scripts['entry.js']
+for js in scripts.values():
     assert not any(k in js for k in ('https:', 'http:', 'fetch(', 'XMLHttpRequest','WebSocket'))
 update_key='res/scripts/client/bklab_consumables_updates.pyc'
 updates=compile(open('experiment/bklab_consumables_updates.py','rb').read(),'bklab_consumables_updates.py','exec')
@@ -87,10 +94,11 @@ with zipfile.ZipFile(target,'w',zipfile.ZIP_STORED) as out:
     out.writestr(zipfile.ZipInfo('meta.xml'), meta)
     out.writestr(zipfile.ZipInfo(key), imp.get_magic() + '\0'*4 + marshal.dumps(code))
     out.writestr(zipfile.ZipInfo(update_key), imp.get_magic() + '\0'*4 + marshal.dumps(updates))
-    out.writestr(zipfile.ZipInfo(entry), open('experiment/entry.js','rb').read())
-    out.writestr(zipfile.ZipInfo(local), open('experiment/local.js','rb').read())
+    out.writestr(zipfile.ZipInfo(entry), scripts['entry.js'])
+    out.writestr(zipfile.ZipInfo(local), scripts['local.js'])
 with zipfile.ZipFile(target) as package:
     assert package.testzip() is None
+    assert not any('_lab' in path or '_lab' in package.read(path) for path in package.namelist())
     assert package.namelist() == ['meta.xml',key,update_key,entry,local]
     assert all(e.compress_type == zipfile.ZIP_STORED for e in package.infolist())
     assert ET.fromstring(package.read('meta.xml')).findtext('id') == uid

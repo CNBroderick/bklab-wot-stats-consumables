@@ -3,6 +3,7 @@
   "version": "0.0.1",
   "private": true,
   "devDependencies": {
+    "esbuild": "0.25.12",
     "playwright": "1.55.0"
   },
   "scripts": {

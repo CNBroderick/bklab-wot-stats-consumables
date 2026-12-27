@@ -3,7 +3,7 @@ from __future__ import print_function
 import os,sys,tempfile,shutil
 sys.path.insert(0,'experiment')
 import bklab_consumables_updates as u
-import mod_bklab_consumables_lab as m
+import mod_bklab_consumables as m
 original=os.getcwd()
 game=os.path.abspath(sys.argv[1])
 tmp=tempfile.mkdtemp(prefix=u'履迹更新-')

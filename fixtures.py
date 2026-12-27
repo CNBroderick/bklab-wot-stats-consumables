@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-import mod_bklab_consumables_lab as m
+import mod_bklab_consumables as m
 class Obj(object):
     def __init__(self,**kw):
         self.__dict__.update(kw)

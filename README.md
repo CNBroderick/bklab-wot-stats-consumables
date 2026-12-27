@@ -67,7 +67,7 @@
 
 ## 入口与规则
 
-- 给养页「自动补给」右侧按钮复用游戏按钮组件，车库栏位旁不加入口。备用入口是系统通知「本地给养配置」或左 Ctrl + 左 Alt + 7。8 记录当前车辆，9 记录物品目录。
+- 给养页「自动补给」右侧按钮复用游戏按钮组件，车库栏位旁不加入口。备用入口是系统通知「本地给养配置」或左 Ctrl + 左 Alt + 7。
 - 详细面板提供默认搭配、空白规则、当前车、火炮、金币车、食物白名单和黑名单模板。名单模板修改默认栏位并创建普通单车规则，已有高优先级规则仍可能覆盖它。车辆属性采用客户端标签，特种优先，再判金币。匹配数和贡献数按未排除的车库车辆估算，未检查库存。
 - 同一条件多选取并集，不同条件须同时满足。初次设置条件按具体车辆、角色、类型、属性、等级插入。列表从上到下逐栏取第一个非继承值。保持原样会锁定该栏现有内容。留空按条件命名，可复制、排序、停用和删除。恢复默认只重设默认三栏。
 - 试算可使用未保存草稿，支持搜索其他库存车辆。食物按系别转换，两档燃油通用。保存后可在预览中确认应用当前车。全车库批量执行尚未开放。
@@ -85,8 +85,8 @@
 真实文档目录下的 坦克世界战绩/<账号ID>/consumables/：
 
 - lab-config/00000001.json 等为本机配置。后台线程写独立 .tmp、刷新、原子改名后回读。最高编号为当前版本。相同内容不重复写入，旧版本保留。损坏、跨账号过期事件、旧修订和不合法组合不会覆盖已有配置。首个默认值为大急救箱、大修理箱、自动灭火器，只有主动保存才创建配置文件。
-- lab/ 存储 UTF-8 JSONL 日志。队列上限 512，按约 80 毫秒或 128 条分片，后台原子发布。异常退出可能丢失队尾。账号目录名不应公开。
-- PowerShell 7 在本目录运行 `./report.ps1` 查看各账号最近一次会话。可加 `-AllSessions` 或 `-Folder` 指定 lab 目录。未加载时检查游戏 game.log 的 [ConsumablesLab] 消息。
+- logs/ 存储 UTF-8 JSONL 日志。队列上限 512，按约 80 毫秒或 128 条分片，后台原子发布。异常退出可能丢失队尾。账号目录名不应公开。
+- PowerShell 7 在本目录运行 `./report.ps1` 查看各账号最近一次会话。可加 `-AllSessions` 或 `-Folder` 指定日志目录。未加载时检查游戏 game.log 的 [Consumables] 消息。
 
 | 事件 | 如何判读 |
 | --- | --- |
@@ -103,11 +103,11 @@
 | option、panel.open_timeout | 通知或快捷键操作，3 秒未收到打开回执时提示重试 |
 | config.request、config.verified | 操作、序号、版本、搭配、耗时。action=save 的 verified 才表示保存后已回读一致 |
 | panel.stale、config.rejected、config.error | 过期事件、校验失败、文件读写异常。异常只记录类型和函数行号 |
-| vehicle.changed、snapshot、catalog.items | 切换事件、当前给养和备用配置、物品目录及库存 |
+| vehicle.changed、check.superseded | 车辆切换和已取消的过期检查 |
 
 ## 构建与回归
 
-使用 Python 2.7 和 Node.js 22 或以上，在项目目录执行 `python -B build.py "游戏目录"`。构建会核对 18 个客户端模块与 Gameface 资源，运行 Python 和 Node.js 测试，输出 dist/release 下的 WOTMOD、WBP 和 latest.json。正式包名为 bklab.wot.consumables，保留本机配置路径以兼容之前保存的规则。请勿同时启用两个给养管理器包。
+使用 Python 2.7 和 Node.js 22 或以上，在项目目录先执行 `npm install` 安装构建工具，再执行 `python -B build.py "游戏目录"`。构建会核对 18 个客户端模块与 Gameface 资源，运行 Python 和 Node.js 测试，输出 dist/release 下的 WOTMOD、WBP 和 latest.json。正式包名为 bklab.wot.consumables，保留本机配置路径以兼容之前保存的规则。请勿同时启用两个给养管理器包。
 
 在 Windows 安装 Edge 和 Node.js，运行 `npm install`，将环境变量 PYTHON27 指向 Python 2.7 可执行文件后执行 `npm run test:panel`。该测试替换了游戏的 Wulf 通信层，实际原生事件、遮挡和缩放仍需在客户端验证。
 
