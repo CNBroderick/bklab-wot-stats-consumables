@@ -84,6 +84,17 @@ class Element {
     assert.ok(body.find('安装预计需要花费 20000 银币，是否购买？'));
     body.find('确认购买').click();
     assert.equal(controls.at(-1).action,'approve');assert.equal(controls.at(-1).seq,'7');
+    state.offer={seq:8,ammo:true,vehicle:'110',index:1,draft:['38','0','2'],target:['18','18','4'],missing:[],cost:0};
+    state.serial++;poll();
+    assert.ok(body.find('原计划：38 / 0 / 2'));
+    assert.ok(body.find('新计划：18 / 18 / 4'));
+    body.find('确认装填').click();
+    assert.equal(controls.at(-1).seq,'8');
+    state.offer={...state.offer,seq:9,cost:5000,missing:['银币弹 5 发']};
+    state.serial++;poll();
+    assert.ok(body.find('需购买：银币弹 5 发'));
+    body.find('购买并装填').click();
+    assert.equal(controls.at(-1).cost,'5000');
     state.offer=null;
     state.show++;state.serial++;poll(300);
     assert.ok(body.find('食物给养'));

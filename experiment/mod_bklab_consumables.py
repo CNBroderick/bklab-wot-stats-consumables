@@ -245,12 +245,15 @@ def ammo_plan(config,v,items,index):
         or any(len(data)!=3 or set(cd for cd,n in data)!=cds or any(n<0 for cd,n in data)
                or sum(n for cd,n in data)>cap for data in list(snap['sets'].values())+[snap['draft']])):
         return skip(u'特殊弹种、购买货币或容量异常')
-    # Native layout can exceed installed counts after a battle with auto-load off.
-    if (any(cd!=new or count>planned for (cd,count),(new,planned) in zip(snap['installed'],snap['draft']))
-        or (snap['auto'] and snap['installed']!=snap['draft'])):
-        return skip(u'炮弹编辑中或等待原生补给')
     amount=sum(n for cd,n in row)
     refill=amount*100<cap*r['threshold']
+    # A saved native loadout may survive an empty rack. Never replace it silently.
+    if any(cd!=new or n>planned for (cd,n),(new,planned) in zip(snap['installed'],snap['draft'])):
+        return skip(u'原生配弹正在编辑，已保留原方案')
+    if snap['auto'] and snap['installed']!=snap['draft']:
+        if index!=snap['index'] or amount or not refill:
+            return skip(u'炮弹编辑中或等待原生补给')
+        p['confirmEmpty']=True
     p.update(remaining=amount,refill=refill)
     numbers=dict(zip(('standard','premium','he'),distribute(cap,r['ratio']))) if refill else dict(zip(kinds,[n for cd,n in row]))
     if not refill and not r['fixed']:
@@ -897,7 +900,7 @@ class Garage(object):
                         manager.record('ammo.plan',vehicle=profile(v),plan=p)
                         if p['change']:
                             self.queue_ammo(v,p)
-                        elif p['cost']:
+                        elif p['cost'] or (p['rule']['threshold'] and not any(n for cd,n in p['snapshot']['installed'])):
                             manager.notify(u'%s 方案 %d：%s'%(value(v.shortUserName),idx+1,p['reason']))
                     except Exception:
                         manager.record('ammo.plan.error',**fault())
@@ -912,11 +915,25 @@ class Garage(object):
             manager.record('cycle.error',**fault())
 
     def queue_ammo(self,v,p):
-        import BigWorld
         manager=self.manager
         self.sequence+=1
-        job=self.pending=dict(seq=self.sequence,change=manager.change,rev=manager.revision,inv=v.invID,
-                              groups=checked_groups(v),renew=v.isAutoEquip,manual=False,plan=p,ammo=True)
+        job=dict(seq=self.sequence,change=manager.change,rev=manager.revision,inv=v.invID,
+                 groups=checked_groups(v),renew=v.isAutoEquip,manual=False,plan=p,ammo=True)
+        if p.get('confirmEmpty'):
+            job['title']=value(v.shortUserName)
+            self.offer=job
+            self.result=u'空弹架已有原生配弹计划，等待确认'
+            manager.record('ammo.prompt',seq_id=self.sequence,cost=p['cost'],index=p['index'],buy=p['buy'])
+            manager.later(30,self.abort_offer,'timeout',self.sequence)
+            manager.sync_state('plan')
+            return
+        self.submit_ammo(job)
+
+    def submit_ammo(self,job):
+        import BigWorld
+        manager=self.manager
+        p=job['plan']
+        self.pending=job
         self.result=u'复核炮弹、库存和银币价格'
         manager.sync_state('plan')
         def timeout():
@@ -1075,6 +1092,14 @@ class Garage(object):
         if self.offer is None:
             return None
         plan=self.offer['plan']
+        if self.offer.get('ammo'):
+            names=dict(zip(plan['kinds'],[u'银币弹',u'金币弹',u'高爆弹']))
+            labels=dict((cd,names[k]) for (cd,n),k in zip(plan['snapshot']['installed'],plan['kinds']))
+            def describe(rows):
+                return [u'%s %d 发'%(labels[cd],n) for cd,n in rows]
+            return dict(seq=self.offer['seq'],vehicle=self.offer['title'],ammo=True,index=plan['index']+1,
+                        draft=describe(plan['snapshot']['draft']),target=describe(plan['target']),
+                        cost=plan['cost'],missing=describe([(cd,n) for cd,cost,n in plan['buy']]))
         return dict(seq=self.offer['seq'],vehicle=plan['info']['title'],target=plan['target'],
                     cost=plan['cost'],missing=plan['missing'])
 
@@ -1098,6 +1123,8 @@ class Garage(object):
         self.offer=None
         job['approved']=True
         self.manager.record('purchase.approved',seq_id=job['seq'],cost=job['plan']['cost'])
+        if job.get('ammo'):
+            return self.submit_ammo(job)
         self.queue(job)
         self.manager.sync_state('plan')
 

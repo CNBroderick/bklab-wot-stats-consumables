@@ -163,3 +163,71 @@ for wrong in (False,True):
     g.verify_ammo(g.pending,0)
     assert g.halted==wrong and ('equip.unexpected' if wrong else 'equip.ammo_verified') in events,events
 print('PASS shell receipt exact line total and unexpected charge stop')
+
+# 110: empty installed rack, native auto-load still holds 38/0/2.
+v.ammoMaxSize=40
+v.isAutoLoad=True
+rule.update(ratio=[45,45,10],threshold=100,order=['standard','premium','he'])
+meta.setups={0:row([(1,0),(2,0),(3,0)])}
+v.consumables.setupLayouts.setups={0:v.consumables.setupLayouts.setups[0]}
+v.consumables.setupLayouts.capacity=1
+activate(0)
+v.shells.layout=row([(1,38),(2,0),(3,2)])
+stock.update({1:18,2:18,3:4})
+assert plan()['target']==[(1,18),(2,18),(3,4)] and plan()['confirmEmpty']
+rule['threshold']=0
+assert not plan()['change']
+rule['threshold']=100
+v.shells.layout=row([(2,0),(1,38),(3,2)])
+assert not plan()['change']
+v.shells.layout=row([(1,38),(2,0),(3,2)])
+stock[2]=17
+cfg['ammoBuy']=False
+assert not plan()['change']
+cfg['ammoBuy']=True
+inventory.setAndFillLayouts=submit
+del sent[:]
+for action in ('decline','timeout','reprice','free'):
+    g=m.Garage(manager)
+    g.active_view=1
+    g.run=dict(inv=v.invID)
+    p=plan()
+    assert p['change'] and p['cost']==(0 if action=='free' else 10000),p
+    g.queue_ammo(v,p)
+    data=g.offer_data()
+    assert data['ammo'] and data['draft'][0].endswith(u'38 发') and not sent
+    if action=='timeout':
+        g.abort_offer('timeout',data['seq'])
+    else:
+        if action=='reprice':stock[2]=18
+        g.answer(dict(action='decline' if action=='decline' else 'approve',seq=str(data['seq']),cost=str(p['cost'])))
+    assert not g.offer
+    if action!='free':
+        assert not sent and not g.pending
+    else:
+        assert sent==[(0,'ammo')]
+        g.verify_ammo(g.pending,0)
+        assert not g.pending and not g.halted and m.shell_rows(v.shells.installed)==p['target']
+print('PASS 110 empty rack, retained native plan, decline/timeout, changed quote, free fill and readback')
+
+# Confirmed purchase of one missing premium round, with silver only.
+meta.setups[0]=row([(1,0),(2,0),(3,0)])
+activate(0)
+v.shells.layout=row([(1,38),(2,0),(3,2)])
+stock[2]=17
+def pay110(inv,shells,cons,mode,cb):
+    assert shells==[1,18,2,18,3,4] and cons is None and mode==0
+    meta.setups[0]=row([(1,18),(2,18),(3,4)])
+    activate(0)
+    cb(0,'',dict(shells=[(2,10000,1)]))
+inventory.setAndFillLayouts=pay110
+g=m.Garage(manager)
+g.active_view=1
+g.run=dict(inv=v.invID)
+g.queue_ammo(v,plan())
+data=g.offer_data()
+assert data['cost']==10000 and data['missing']==[u'金币弹 1 发']
+g.answer(dict(action='approve',seq=str(data['seq']),cost='10000'))
+g.verify_ammo(g.pending,0)
+assert not g.pending and not g.halted and events[-1]=='equip.ammo_verified'
+print('PASS 110 silver purchase after confirmation and exact receipt')

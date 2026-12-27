@@ -147,9 +147,17 @@ export function createPanel(){
         quoteLayer=div(document.body||document.documentElement,mask+"z-index:21000;");
         const panel=div(quoteLayer,col+"width:570rem;padding:28rem;background-color:#202a32;color:#eae7dc;border:1rem solid #697881;font-size:18rem;");
         div(panel,h+"color:#ffd189;","履迹给养管理器");
-        div(panel,"margin:20rem 0;line-height:26rem;",q.vehicle+" 应安装 "+q.target.join(" / ")+"。");
-        div(panel,dim,"库存不足："+q.missing.join("、"));
-        div(panel,"margin:14rem 0;color:#ffd189;","安装预计需要花费 "+q.cost+" 银币，是否购买？");
+        if(q.ammo){
+            div(panel,"margin:14rem 0;",q.vehicle+" · 方案 "+q.index+" 当前实装 0 发，是否替换游戏配弹计划？");
+            div(panel,dim,"原计划："+q.draft.join(" / "));
+            div(panel,"margin:12rem 0;","新计划："+q.target.join(" / "));
+            div(panel,dim,q.cost?"需购买："+q.missing.join("、"):"可用库存充足，无需购买。");
+            div(panel,"margin:14rem 0;color:#ffd189;","预计花费 "+q.cost+" 银币");
+        }else{
+            div(panel,"margin:20rem 0;line-height:26rem;",q.vehicle+" 应安装 "+q.target.join(" / ")+"。");
+            div(panel,dim,"库存不足："+q.missing.join("、"));
+            div(panel,"margin:14rem 0;color:#ffd189;","安装预计需要花费 "+q.cost+" 银币，是否购买？");
+        }
         div(panel,dim+"margin-bottom:20rem;","切换车辆或 30 秒内未确认将取消本次操作。");
         const bar=div(panel,between);
         const answer=action=>{
@@ -157,7 +165,7 @@ export function createPanel(){
             removeQuote();send(action,"panel","",{seq:String(q.seq),cost:String(q.cost)});
         };
         button(bar,"取消",()=>answer("decline"),base,140);
-        button(bar,"确认购买",()=>answer("approve"),gold,160);
+        button(bar,q.ammo?(q.cost?"购买并装填":"确认装填"):"确认购买",()=>answer("approve"),gold,160);
     }
     function reset(){
         config=clone(state?.config||{slots:state?.slots||defaults,rules:[],exclude:[],auto:false});
@@ -539,7 +547,7 @@ export function createPanel(){
         },config.ammoEnabled?active:base,200);
         button(line,config.ammoBuy?"银币买弹 · 开":"银币买弹 · 关",config.ammoEnabled?()=>{
             if(config.ammoBuy){config.ammoBuy=false;update();}
-            else confirm("允许自动花费银币补足两套缺少的炮弹，包括高价金币弹。每次切车都可能扣费，不再逐次询问。不会使用金币。",()=>{config.ammoBuy=true;update();});
+            else confirm("允许自动花费银币补足两套缺少的炮弹，包括高价金币弹。每次切车都可能扣费，空弹架与原生自动补给计划冲突时会单独确认。不会使用金币。",()=>{config.ammoBuy=true;update();});
         }:null,config.ammoBuy?active:base,210);
         div(block,dim+"margin:10rem 0;",config.auto?"换车时检查，优先用库存和另一套已装炮弹。排除车辆跳过。":"手动模式。请在「自动调整与排除」开启切车自动调整。");
         line=div(block,between);
@@ -599,12 +607,12 @@ export function createPanel(){
         },config.auto?active:base,220);
         div(block,dim+"margin:16rem 0;","优先第一套仅在自动调整开启时生效，同时切换炮弹。手动切到第二套后按第二套调整。");
         r=div(block,between+"margin:4rem 0 10rem;");
-        div(r,h,"库存不足时");
+        div(r,h,"给养库存不足时");
         for(const [mode,title] of [["never","禁止自动购买"],["ask","提示确认后购买"],["auto","允许自动购买"]]){
             const choose=()=>{config.purchase=mode;edit();};
             button(r,(config.purchase===mode?"✓  ":"")+title,()=>{
                 if(config.purchase===mode)return;
-                if(mode==="auto")confirm("保存后，自动调整时可直接花费银币购买缺少的给养。每次切车均可能产生费用，不再逐次询问。",choose);
+                if(mode==="auto")confirm("保存后，自动调整时可直接花费银币购买缺少的给养。每次切车均可能产生费用，空弹架与原生自动补给计划冲突时会单独确认。",choose);
                 else choose();
             },config.purchase===mode?active:base,202);
         }
