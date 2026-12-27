@@ -1,0 +1,11 @@
+{
+  "name": "bklab-wot-stats-consumables",
+  "version": "0.0.1",
+  "private": true,
+  "devDependencies": {
+    "playwright": "1.55.0"
+  },
+  "scripts": {
+    "test:panel": "node test-local.cjs"
+  }
+}

@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.jpg binary
+*.png binary
+experiment/*.js text eol=crlf

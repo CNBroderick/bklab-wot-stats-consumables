@@ -1,0 +1,7 @@
+dist/
+node_modules/
+*.pyc
+*.log
+*.jsonl
+*.local.*
+__pycache__/
