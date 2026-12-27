@@ -65,6 +65,63 @@ cfg['ammo']['same']=True
 assert m.ammo_plan(cfg,v,items,1)['target']==plan()['target']
 cfg['ammo']['same']=False
 
+# Reproduce both Czech light tank loadouts without changing ordinary APCR classification.
+def check_czech(title,capacity,ids,first,second):
+    tank=vehicle(2)
+    tank.name='czech:test'
+    tank.shortUserName=title
+    tank.type='lightTank'
+    tank.isAutoLoad=True
+    tank.ammoMaxSize=capacity
+    tank.descriptor.gun=Obj(compactDescr=77,shots=[Obj(shell=Obj(compactDescr=cd)) for cd in ids])
+    def load(counts,order=(0,1,2)):
+        rounds=[]
+        for i in order:
+            x=shell(i+1,counts[i])
+            x.intCD=ids[i]
+            x.defaultLayoutValue=(ids[i],counts[i])
+            x.descriptor.isGold=False
+            rounds.append(x)
+        return Obj(getItems=lambda:rounds)
+    layouts=Obj(groupID=1,layoutIndex=1,setups={0:load(first),1:load(second)})
+    layouts.ammoLoaded=lambda cd:max(dict(m.shell_rows(r))[cd] for r in layouts.setups.values())
+    tank.shells=Obj(setupLayouts=layouts,installed=layouts.setups[1],layout=layouts.setups[1])
+    tank.consumables.setupLayouts.layoutIndex=1
+    tank.consumables.layout=tank.consumables.installed=tank.consumables.setupLayouts.setups[1]
+    depot=dict.fromkeys(ids,0)
+    cache=Obj(getItemByCD=lambda cd:Obj(inventoryCount=depot[cd]),stats=Obj(credits=99999999))
+    settings=dict(cfg,ammoBuy=True,ammo=dict(same=False,sets=[dict(rule,threshold=100,ratio=[45,45,10]),dict(rule,threshold=100,ratio=[60,30,10])]))
+    def calculate(index=1):return m.ammo_plan(settings,tank,cache,index)
+    assert not calculate(0)['change'] and calculate(0)['mapping']=='czech_ap_apcr_he'
+    plan2=calculate()
+    assert plan2['kinds']==['standard','premium','he'] and not plan2['types'][1][2]
+    if sum(second)==0:
+        assert plan2['target']==list(zip(ids,[960,480,160]))
+        assert plan2['buy']==[(ids[0],3600000,360)]
+        settings['ammoBuy']=False
+        assert not calculate()['change']
+        depot[ids[0]]=360
+        assert calculate()['change'] and not calculate()['buy']
+        tank.shells.layout=load([600,600,400])
+        g=m.Garage(Obj())
+        g.offer=dict(seq=1,ammo=True,title=title,plan=calculate())
+        assert 'APCR' in g.offer_data()['target'][1]
+        tank.shells.layout=tank.shells.installed
+    else:
+        assert not plan2['change'] and plan2['target']==list(zip(ids,second))
+    tank.shells.layout=tank.shells.installed=layouts.setups[1]=load(second,(1,2,0))
+    assert calculate()['target']==plan2['target']
+    settings['ammo']['sets'][1]['order']=['he','standard','premium']
+    assert [cd for cd,n in calculate()['target']]==[ids[2],ids[0],ids[1]]
+    tank.type='mediumTank'
+    assert not calculate()['change']
+    tank.type='lightTank'
+    layouts.setups[1].getItems()[0].type='ARMOR_PIERCING'
+    assert not calculate()['change']
+check_czech('Vz.68 S',1600,[23418,23674,28282],[600,600,400],[0,0,0])
+check_czech('Vz.71 T',1024,[21882,22138,22394],[384,384,256],[256,640,128])
+print('PASS Czech AP/APCR/HE, both layouts, stock deficit, authorization, fixed order and ambiguous rounds')
+
 with zipfile.ZipFile(os.path.join(sys.argv[1],'res','packages','scripts.pkg')) as z:
     code=marshal.loads(z.read('scripts/client/gui/shared/gui_items/processors/vehicle.pyc')[8:])
 for name in ('BuyAndInstallShellsProcessor','__getShellsRaw'):

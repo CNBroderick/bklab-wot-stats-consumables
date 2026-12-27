@@ -217,6 +217,11 @@ def shell_class(x):
         return 'standard'
 
 
+# Czech light tanks can have three non-premium rounds. The second ratio
+# selects APCR by type, never by position, price or an invented gold flag.
+CZECH_ROUNDS={'ARMOR_PIERCING':'standard','ARMOR_PIERCING_CR':'premium','HIGH_EXPLOSIVE':'he'}
+
+
 def ammo_plan(config,v,items,index):
     a=config['ammo']
     r=a['sets'][0 if a['same'] else index]
@@ -236,6 +241,11 @@ def ammo_plan(config,v,items,index):
     row=snap['sets'][index]
     shells=v.shells.setupLayouts.setups[index].getItems()
     kinds=[shell_class(x) for x in shells]
+    if (len(shells)==3 and v.type=='lightTank' and v.name.startswith('czech:')
+        and all(x.descriptor.isGold is False for x in shells)
+        and set(x.type for x in shells)==set(CZECH_ROUNDS)):
+        kinds=[CZECH_ROUNDS[x.type] for x in shells]
+        p['mapping']='czech_ap_apcr_he'
     p['kinds']=kinds
     p['types']=[(x.intCD,value(x.type),x.descriptor.isGold) for x in shells]
     if len(kinds)!=3 or set(kinds)!={'standard','premium','he'}:
@@ -1094,6 +1104,8 @@ class Garage(object):
         plan=self.offer['plan']
         if self.offer.get('ammo'):
             names=dict(zip(plan['kinds'],[u'银币弹',u'金币弹',u'高爆弹']))
+            if plan.get('mapping')=='czech_ap_apcr_he':
+                names=dict(standard=u'AP 穿甲弹',premium=u'APCR 硬芯穿甲弹',he=u'HE 高爆弹')
             labels=dict((cd,names[k]) for (cd,n),k in zip(plan['snapshot']['installed'],plan['kinds']))
             def describe(rows):
                 return [u'%s %d 发'%(labels[cd],n) for cd,n in rows]

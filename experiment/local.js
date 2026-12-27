@@ -591,7 +591,7 @@ export function createPanel(){
                 button(box,"返回",dismiss);
             };draw();
         },base,182));
-        div(block,dim+"margin:8rem 0;",locked?"当前沿用第一套。点「第二套沿用第一套」可改为独立设置。":"固定弹序独立于补充阈值。点位置交换弹种。无法唯一识别三种炮弹时跳过。");
+        div(block,dim+"margin:8rem 0;",locked?"当前沿用第一套。点「第二套沿用第一套」可改为独立设置。":"点位置交换弹种。捷克轻坦无金币弹时，AP / APCR / HE 分别对应三类比例。");
     }
 
     function settings(p){
